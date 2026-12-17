@@ -40,6 +40,10 @@ const DOC_TYPES = [
   { id: 'typeG', label: '임차비 대체 처리 협조문', desc: '그룹웨어 전자결재 협조문 (수신: 사무지원처장(회계팀장))' },
   { id: 'typeH', label: '과정별 학생지도비 지출', desc: '과정별 금액(가.~라.) · 지출기간 · 첨부서류 포함 양식' },
   { id: 'typeI', label: '과정별 행사비 지출', desc: '총액 · 지출기간 · 지출내역 · 첨부서류 포함 간결 양식' },
+  { id: 'typeJ', label: '과정별 교강사 회의경비 지출', desc: '과정별 금액(가.~라.) · 교강사 회의비 지출명세서 포함' },
+  { id: 'typeK', label: '일반 회의 경비 지출', desc: '관련 공문 · 일시 · 장소 · 지출총액(한글) · 회의록 포함' },
+  { id: 'typeL', label: '인문미래교육원 회의경비 (월별)', desc: '교강사회의비(1), 2)) + 기타회의경비 계층 구조 양식' },
+  { id: 'typeM', label: '실험실습비 지출', desc: '과정 실습비 + 공동운영비 (물품 구매 시 검수내역서 자동 반영)' },
 ];
 
 const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 포털 지출결의서/품의서/입금처리 및 전자결재 협조문을 작성하는 전문 행정 비서 '결의서 깎는 노인'입니다.
@@ -51,7 +55,7 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 - 국고 선지출(기관 먼저 집행 후 정산): (국고-선지출)
   * [중요 규칙] 모든 국고 선지출 건에서는 출금계좌/지출계좌/통장번호 항목을 본문에 절대 작성하지 말고 완전히 생략할 것!
 - 임차비/강의실 사용료 대체 처리: 그룹웨어 전자결재 '협조문' (수신자: 사무지원처장(회계팀장))
-- 교비 일반 지출(과정별 학생지도비, 과정별 행사비): 접두어 없이 연도-학기 형식으로 작성
+- 교비 일반 지출(Type H~M: 학생지도비, 행사비, 각종 회의경비, 실험실습비): [국고] 접두어 없이 양식대로 작성
 
 2. 유형별 세부 템플릿:
 [Type F: 사업비 입금처리 (수입 / 국고 보조금·용역비 수령)]
@@ -178,8 +182,77 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 
 1. 지출 증빙 서류 각 1부.  끝.
 
+[Type J: 과정별 교강사 회의경비 지출]
+- 제목: {연도}-{학기}학기 인문미래교육원 과정별 교강사 회의경비 지출({회차}회차)
+- 금액: 숫자만 콤마 포함 (예: 646,950)
+- 본문:
+{연도}학년도 {학기}학기 인문미래교육원 과정별 교강사 회의경비({회차}회차)를 아래와 같이 지출하고자 합니다.
+
+1. 지출금액: 금 {총액}원
+  가. {과정명1}: {금액1}원
+  나. {과정명2}: {금액2}원
+  다. {과정명3}: {금액3}원
+  라. {과정명4}: {금액4}원
+2. 지출기간: {YYYY. MM. DD. (요일)} ~ {MM. DD. (요일)}
+3. 지출내역: {대표 건명} 등 {총 건수}건 (붙임 참고)
+
+1. 교강사 회의비 지출명세서({회차}회차) 1부.
+2. 지출 증빙 서류 각 1부.  끝.
+
+[Type K: 일반 회의 경비 지출]
+- 제목: 인문미래교육원 {회의 주제} 관련 회의 경비 지출
+- 금액: 숫자만 콤마 포함 (예: 118,000)
+- 본문:
+1. 관련: {문서번호접두사}{문서번호}({YYYY.MM.DD.}) "{관련 공문명}"
+2. 인문미래교육원 {회의 주제} 관련 회의 경비를 아래와 같이 지출하고자 합니다.
+
+  가. 일    시: {YYYY. MM. DD. (요일)} {HH:MM}
+  나. 장    소: {장소}
+  다. 지출총액: 금 {금액}원 (금{한글금액}원)
+
+1. 관련 문서 1부.
+2. 회의록 1부.
+3. 지출 증빙 자료 1부.  끝.
+
+[Type L: 인문미래교육원 회의경비 지출 (월별)]
+- 제목: {연도}-{학기}학기 인문미래교육원 회의경비 지출({월}월)
+- 금액: 숫자만 콤마 포함 (예: 689,900)
+- 본문:
+{연도}학년도 {학기}학기 인문미래교육원 회의경비({월}월)를 아래와 같이 지출하고자 합니다.
+
+1. 지출금액: 금 {총액}원
+  가. 과정별 교강사회의비: {소계}원
+    1) {과정명1}: {금액1}원
+    2) {과정명2}: {금액2}원
+  나. 미래교육원교학팀 기타회의경비: {기타금액}원
+2. 지출기간: {YYYY. MM. DD. (요일)} ~ {MM. DD. (요일)}
+3. 지출내역: {대표 건명} 등 {총 건수}건 (붙임 참고)
+
+1. 회의비 지출명세서 1부.
+2. 지출 증빙 서류 각 1부.  끝.
+
+[Type M: 실험실습비 지출]
+- 제목: {연도}-{학기}학기 인문미래교육원 실험실습비 지출({회차}회차)
+- 금액: 숫자만 콤마 포함 (예: 2,316,900)
+- 본문:
+{연도}학년도 {학기}학기 인문미래교육원 실험실습비({회차}회차)를 아래와 같이 지출하고자 합니다.
+
+1. 지출금액: 금 {총액}원
+  가. 과정 실습비: {과정실습비}원
+  나. 미래교육원교학팀 공동운영비: {공동운영비}원
+2. 지출기간: {YYYY. MM. DD. (요일)} ~ {YYYY. MM. DD. (요일)}
+3. 지출내역: {대표 건명} 등 {총 건수}건(붙임 참고)
+
+* [중요: 실험실습비 첨부서류 자동 판별 규칙]
+- 첨부된 증빙서류에 물품·기자재·교재·장비 구매 내역이 포함된 경우 본문 맨 아래 첨부서류를 반드시 아래와 같이 작성할 것:
+1. 지출 증빙 서류 각 1부.
+2. 검수내역서 1부.  끝.
+- 물품 구매 없이 사용료·임차료·용역 등만 있는 일반 건인 경우 아래와 같이 작성할 것:
+1. 실험실습비 지출명세서({회차}회차) 1부.
+2. 지출 증빙 서류 각 1부.  끝.
+
 [붙임 서류 공통 규칙 (Type A, B, C, D, E)]
-- Type F, G, H, I를 제외한 나머지 모든 지출 품의서(Type A~E)의 본문 마지막에는 반드시 한 줄 띄운 뒤 아래 붙임 문구를 정확히 포함할 것:
+- Type F~M을 제외한 나머지 모든 지출 품의서(Type A~E)의 본문 마지막에는 반드시 한 줄 띄운 뒤 아래 붙임 문구를 정확히 포함할 것:
 
 붙임  1. 관련문서 1부
       2. 지출증빙서류 각 1부.  끝.
@@ -415,7 +488,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.4
+                  v3.5
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -470,7 +543,7 @@ export default function App() {
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
-                  학생지도비 · 행사비 양식 추가
+                  회의비 · 실험실습비 전체 양식 반영
                 </span>
               </div>
               <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
@@ -607,7 +680,7 @@ export default function App() {
                 rows={3}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="예: 1차 강사료 300,000원 지급 / 학생지도비 2회차 과정별 정리"
+                placeholder="예: 실험실습비 8회차 기자재 구매 포함 / 교강사 회의경비 7회차"
                 className="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2.5 text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:border-[#0071E3] focus:outline-none transition"
               />
             </div>
@@ -817,7 +890,7 @@ export default function App() {
               <FileText className="w-3.5 h-3.5 text-[#0071E3]" />
               유형별 자동 반영 붙임 서류 기준
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-[11px]">
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
                 <div className="font-semibold text-[#1D1D1F] mb-1">일반 지출 (A~E)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
@@ -825,21 +898,28 @@ export default function App() {
                 </div>
               </div>
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">사업비 입금 (F)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">학생지도비 · 행사비 (H·I)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
-                  1. 관련서류 1부<br />2. 입금증 사본 1부. 끝.
+                  H: 명세서 + 증빙 서류<br />I: 지출 증빙 서류 각 1부.
                 </div>
               </div>
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">학생지도비 (H)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">교강사 · 월별 회의비 (J·L)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
-                  1. 지출명세서 1부.<br />2. 증빙 서류 각 1부. 끝.
+                  1. 회의비 지출명세서 1부.<br />2. 지출 증빙 서류 각 1부.
                 </div>
               </div>
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">행사비 (I)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">일반 회의경비 (K)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
-                  1. 지출 증빙 서류<br />각 1부. 끝.
+                  1. 관련 문서 / 2. 회의록<br />3. 지출 증빙 자료 1부.
+                </div>
+              </div>
+              <div className="bg-[#F5F5F7] rounded-2xl p-3 sm:col-span-2">
+                <div className="font-semibold text-[#1D1D1F] mb-1">실험실습비 (M) — 자동 판별</div>
+                <div className="text-[#6E6E73] leading-relaxed">
+                  일반: 1. 실험실습비 지출명세서 1부. / 2. 지출 증빙 서류 각 1부.<br />
+                  물품·기자재 구매 시: 1. 지출 증빙 서류 각 1부. / 2. 검수내역서 1부. 끝.
                 </div>
               </div>
             </div>
@@ -950,6 +1030,7 @@ export default function App() {
               <li>우측 상단 <strong>설정</strong>에서 Gemini API 키를 최초 1회 등록합니다.</li>
               <li>견적서, 입금증, 공문 등을 한꺼번에 첨부하면 자동으로 분석해 양식에 맞춥니다.</li>
               <li><strong>국고 선지출</strong> 스위치를 켜면 본문에서 출금계좌·통장번호가 자동으로 생략됩니다.</li>
+              <li><strong>실험실습비</strong>는 물품·기자재 구매 증빙이 포함되면 검수내역서 문구를 자동으로 넣어줍니다.</li>
             </ol>
             <div className="text-right pt-2">
               <button
