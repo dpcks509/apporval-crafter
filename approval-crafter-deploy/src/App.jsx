@@ -11,12 +11,13 @@ import {
   Key,
   Building2,
   CreditCard,
-  FolderOpen,
   ChevronRight,
   RefreshCw,
   Info,
   HelpCircle,
-  X
+  X,
+  FileText,
+  ShieldCheck
 } from 'lucide-react';
 
 const DEFAULT_SETTINGS = {
@@ -368,8 +369,8 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col font-sans selection:bg-[#0071E3]/20 selection:text-[#0071E3]">
       {/* Apple-style Translucent Glass Header */}
-      <header className="bg-white/75 backdrop-blur-xl border-b border-black/[0.06] sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
+      <header className="bg-white/80 backdrop-blur-xl border-b border-black/[0.06] sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
               src="/mju-logo.png"
@@ -382,7 +383,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.2
+                  v3.3
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -420,8 +421,39 @@ export default function App() {
         </div>
       </header>
 
+      {/* Campus Hero Banner */}
+      <div className="max-w-7xl w-full mx-auto px-5 sm:px-6 pt-5">
+        <div className="relative h-36 sm:h-44 rounded-3xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-black/[0.05]">
+          <img
+            src="/mju-campus.jpg"
+            alt="명지대학교 캠퍼스 전경"
+            className="w-full h-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#002855]/85 via-[#002855]/55 to-transparent flex items-center px-7 sm:px-10">
+            <div className="max-w-xl text-white">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
+                  <ShieldCheck className="w-3 h-3" />
+                  국고 선지출 계좌 자동 생략
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
+                  <FileText className="w-3 h-3" />
+                  표준 붙임 서류 자동 반영
+                </span>
+              </div>
+              <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
+                인문미래교육원 행정 포털 품의서 작성
+              </h2>
+              <p className="text-xs sm:text-[13px] text-white/85 mt-1">
+                견적서·입금증·공문을 올려주시면 명지대학교 표준 양식에 맞춰 즉시 생성합니다.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-5 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Panel */}
         <div className="lg:col-span-5 space-y-5">
           {/* File Upload Card */}
@@ -444,7 +476,7 @@ export default function App() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className="border border-dashed border-black/15 hover:border-[#0071E3] hover:bg-[#0071E3]/[0.03] rounded-2xl p-7 text-center cursor-pointer transition group"
+              className="border border-dashed border-black/15 hover:border-[#0071E3] hover:bg-[#0071E3]/[0.03] rounded-2xl p-6 text-center cursor-pointer transition group"
             >
               <input
                 ref={fileInputRef}
@@ -591,13 +623,29 @@ export default function App() {
         </div>
 
         {/* Right Panel */}
-        <div className="lg:col-span-7">
-          {!result ? (
-            <div className="bg-white rounded-3xl border border-black/[0.05] shadow-[0_2px_12px_rgba(0,0,0,0.03)] h-full min-h-[520px] flex flex-col items-center justify-center p-10 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#F5F5F7] text-[#86868B] flex items-center justify-center mb-4">
-                <FolderOpen className="w-7 h-7" />
-              </div>
+        <div className="lg:col-span-7 flex flex-col gap-5">
+          {loading ? (
+            <div className="bg-white rounded-3xl border border-black/[0.05] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex-1 min-h-[460px] flex flex-col items-center justify-center p-10 text-center">
+              <img
+                src="/mju-maru.jpg"
+                alt="마루"
+                className="w-28 h-28 object-contain rounded-full bg-[#F5F5F7] p-2 border border-black/[0.06] animate-bounce mb-4"
+              />
               <h3 className="text-[16px] font-semibold text-[#1D1D1F]">
+                마루가 증빙서류를 분석하고 있어요...
+              </h3>
+              <p className="text-[13px] text-[#86868B] mt-1.5">
+                금액, 문서번호, 계좌, 표준 붙임 문구를 꼼꼼히 확인 중입니다.
+              </p>
+            </div>
+          ) : !result ? (
+            <div className="bg-white rounded-3xl border border-black/[0.05] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex-1 min-h-[460px] flex flex-col items-center justify-center p-10 text-center">
+              <img
+                src="/mju-maru.jpg"
+                alt="명지대학교 마스코트 마루"
+                className="w-32 h-32 object-contain rounded-full bg-[#F5F5F7] p-2 border border-black/[0.05] shadow-xs mb-5"
+              />
+              <h3 className="text-[17px] font-semibold text-[#1D1D1F]">
                 작성된 품의서가 여기에 표시됩니다
               </h3>
               <p className="text-[13px] text-[#86868B] max-w-sm mt-2 leading-relaxed">
@@ -730,6 +778,34 @@ export default function App() {
               )}
             </div>
           )}
+
+          {/* Quick Reference Card for Attachments */}
+          <div className="bg-white rounded-3xl border border-black/[0.05] p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+            <h4 className="text-xs font-semibold text-[#1D1D1F] mb-3 flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-[#0071E3]" />
+              유형별 자동 반영 붙임 서류 기준
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+              <div className="bg-[#F5F5F7] rounded-2xl p-3">
+                <div className="font-semibold text-[#1D1D1F] mb-1">일반 지출 (Type A~E)</div>
+                <div className="text-[#6E6E73] leading-relaxed">
+                  1. 관련문서 1부<br />2. 지출증빙서류 각 1부. 끝.
+                </div>
+              </div>
+              <div className="bg-[#F5F5F7] rounded-2xl p-3">
+                <div className="font-semibold text-[#1D1D1F] mb-1">사업비 입금 (Type F)</div>
+                <div className="text-[#6E6E73] leading-relaxed">
+                  1. 관련서류 1부<br />2. 입금증 사본 1부. 끝.
+                </div>
+              </div>
+              <div className="bg-[#F5F5F7] rounded-2xl p-3">
+                <div className="font-semibold text-[#1D1D1F] mb-1">임차비 협조문 (Type G)</div>
+                <div className="text-[#6E6E73] leading-relaxed">
+                  1. 관련서류 1부<br />2. (국고)예산 내역서 1부. 끝.
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </main>
 
