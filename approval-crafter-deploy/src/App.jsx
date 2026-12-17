@@ -29,6 +29,12 @@ const DEFAULT_SETTINGS = {
   defaultTuitionAccount: '하나은행 842-910002-08504 명지대학교',
 };
 
+const MODEL_FALLBACK_LIST = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-3-flash',
+];
+
 const DOC_TYPES = [
   { id: 'auto', label: '자동 판별 (추천)', desc: '첨부 서류를 분석해 유형을 자동으로 결정합니다.' },
   { id: 'typeF', label: '사업비 입금처리 (수입)', desc: '[국고] 사업비 입금 품의서 (관련 공문·입금일·계좌 분리·붙임 포함)' },
@@ -264,6 +270,7 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 
 const SAMPLE_RESULT = {
   detectedType: '사업비 입금처리 (수입)',
+  usedModel: '샘플 데이터',
   isCooperationMemo: false,
   recipient: '',
   title: '[국고]2026년 일생일대 프로젝트 사업비 입금',
@@ -310,6 +317,7 @@ export default function App() {
   const [isAdvance, setIsAdvance] = useState(false);
   const [memo, setMemo] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingModel, setLoadingModel] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [copiedField, setCopiedField] = useState('');
@@ -391,6 +399,7 @@ export default function App() {
 
     setLoading(true);
     setError('');
+    setLoadingModel(MODEL_FALLBACK_LIST[0]);
 
     try {
       const parts = [];
@@ -422,52 +431,77 @@ export default function App() {
 `;
       parts.push({ text: userPrompt });
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${settings.apiKey.trim()}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: SYSTEM_INSTRUCTION }],
+      const requestBody = JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: SYSTEM_INSTRUCTION }],
+        },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              detectedType: { type: 'STRING' },
+              isCooperationMemo: { type: 'BOOLEAN' },
+              recipient: { type: 'STRING' },
+              title: { type: 'STRING' },
+              amount: { type: 'STRING' },
+              amountLabel: { type: 'STRING' },
+              body: { type: 'STRING' },
+              summary: { type: 'ARRAY', items: { type: 'STRING' } },
+              warnings: { type: 'ARRAY', items: { type: 'STRING' } }
             },
-            contents: [{ role: 'user', parts }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  detectedType: { type: 'STRING' },
-                  isCooperationMemo: { type: 'BOOLEAN' },
-                  recipient: { type: 'STRING' },
-                  title: { type: 'STRING' },
-                  amount: { type: 'STRING' },
-                  amountLabel: { type: 'STRING' },
-                  body: { type: 'STRING' },
-                  summary: { type: 'ARRAY', items: { type: 'STRING' } },
-                  warnings: { type: 'ARRAY', items: { type: 'STRING' } }
-                },
-                required: ['detectedType', 'isCooperationMemo', 'title', 'amount', 'amountLabel', 'body', 'summary', 'warnings']
-              }
-            }
-          }),
+            required: ['detectedType', 'isCooperationMemo', 'title', 'amount', 'amountLabel', 'body', 'summary', 'warnings']
+          }
         }
-      );
+      });
 
-      if (!response.ok) {
+      let lastError = null;
+      let parsedResult = null;
+      let usedModel = '';
+
+      for (const modelName of MODEL_FALLBACK_LIST) {
+        setLoadingModel(modelName);
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${settings.apiKey.trim()}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody,
+          }
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('응답 데이터를 해석할 수 없습니다.');
+          parsedResult = JSON.parse(rawText);
+          usedModel = modelName;
+          break;
+        }
+
         const errData = await response.json().catch(() => ({}));
-        throw new Error(errData?.error?.message || `API 호출 실패 (상태 코드: ${response.status})`);
+        const errMsg = errData?.error?.message || `상태 코드: ${response.status}`;
+        lastError = new Error(`[${modelName}] ${errMsg}`);
+
+        // 429(할당량 초과) 또는 503/404일 경우 다음 모델로 자동 전환
+        if (response.status === 429 || response.status === 503 || response.status === 404) {
+          continue;
+        } else {
+          throw lastError;
+        }
       }
 
-      const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) throw new Error('응답 데이터를 해석할 수 없습니다.');
+      if (!parsedResult) {
+        throw lastError || new Error('모든 모델의 일일 할당량이 초과되었습니다. 잠시 후 또는 오후 5시 이후 다시 시도해 주세요.');
+      }
 
-      setResult(JSON.parse(rawText));
+      setResult({ ...parsedResult, usedModel });
     } catch (err) {
       setError(`작성 중 오류가 발생했습니다: ${err.message}`);
     } finally {
       setLoading(false);
+      setLoadingModel('');
     }
   };
 
@@ -488,7 +522,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.5
+                  v3.6
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -539,7 +573,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <ShieldCheck className="w-3 h-3" />
-                  국고 선지출 계좌 자동 생략
+                  자동 모델 전환 (일 60회)
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
@@ -742,6 +776,11 @@ export default function App() {
               <p className="text-[13px] text-[#86868B] mt-1.5">
                 금액, 문서번호, 계좌, 표준 붙임 문구를 꼼꼼히 확인 중입니다.
               </p>
+              {loadingModel && (
+                <span className="mt-3 text-[11px] px-2.5 py-0.5 rounded-full bg-[#F5F5F7] text-[#6E6E73]">
+                  현재 모델: {loadingModel}
+                </span>
+              )}
             </div>
           ) : !result ? (
             <div className="bg-white rounded-3xl border border-black/[0.05] shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex-1 min-h-[460px] flex flex-col items-center justify-center p-10 text-center">
@@ -766,13 +805,20 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="bg-white rounded-2xl border border-black/[0.05] px-5 py-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between">
-                <span className="px-3 py-1 rounded-full bg-[#1D1D1F] text-white text-xs font-medium">
-                  {result.detectedType}
-                </span>
+              <div className="bg-white rounded-2xl border border-black/[0.05] px-5 py-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-1 rounded-full bg-[#1D1D1F] text-white text-xs font-medium">
+                    {result.detectedType}
+                  </span>
+                  {result.usedModel && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F5F5F7] text-[#6E6E73] text-[11px] font-medium">
+                      {result.usedModel}
+                    </span>
+                  )}
+                </div>
                 <button
                   onClick={() => setResult(null)}
-                  className="text-xs text-[#86868B] hover:text-[#1D1D1F] transition"
+                  className="text-xs text-[#86868B] hover:text-[#1D1D1F] transition shrink-0"
                 >
                   초기화
                 </button>
@@ -1029,7 +1075,7 @@ export default function App() {
             <ol className="space-y-2.5 text-xs text-[#6E6E73] list-decimal list-inside leading-relaxed">
               <li>우측 상단 <strong>설정</strong>에서 Gemini API 키를 최초 1회 등록합니다.</li>
               <li>견적서, 입금증, 공문 등을 한꺼번에 첨부하면 자동으로 분석해 양식에 맞춥니다.</li>
-              <li><strong>국고 선지출</strong> 스위치를 켜면 본문에서 출금계좌·통장번호가 자동으로 생략됩니다.</li>
+              <li><strong>자동 모델 전환:</strong> 한 모델의 할당량이 차면 자동으로 예비 모델(<code>2.5-flash-lite</code> → <code>3-flash</code>)로 전환됩니다.</li>
               <li><strong>실험실습비</strong>는 물품·기자재 구매 증빙이 포함되면 검수내역서 문구를 자동으로 넣어줍니다.</li>
             </ol>
             <div className="text-right pt-2">
