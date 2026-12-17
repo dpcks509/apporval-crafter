@@ -38,6 +38,8 @@ const DOC_TYPES = [
   { id: 'typeD', label: '운영물품비 · 인쇄비', desc: '다중 품목 산출 내역 또는 수료증/교재 인쇄비 양식' },
   { id: 'typeE', label: '수수료 (디지털배지 등)', desc: '[국고] 수수료(세부명) 지출 및 출금계좌 양식' },
   { id: 'typeG', label: '임차비 대체 처리 협조문', desc: '그룹웨어 전자결재 협조문 (수신: 사무지원처장(회계팀장))' },
+  { id: 'typeH', label: '과정별 학생지도비 지출', desc: '과정별 금액(가.~라.) · 지출기간 · 첨부서류 포함 양식' },
+  { id: 'typeI', label: '과정별 행사비 지출', desc: '총액 · 지출기간 · 지출내역 · 첨부서류 포함 간결 양식' },
 ];
 
 const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 포털 지출결의서/품의서/입금처리 및 전자결재 협조문을 작성하는 전문 행정 비서 '결의서 깎는 노인'입니다.
@@ -49,6 +51,7 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 - 국고 선지출(기관 먼저 집행 후 정산): (국고-선지출)
   * [중요 규칙] 모든 국고 선지출 건에서는 출금계좌/지출계좌/통장번호 항목을 본문에 절대 작성하지 말고 완전히 생략할 것!
 - 임차비/강의실 사용료 대체 처리: 그룹웨어 전자결재 '협조문' (수신자: 사무지원처장(회계팀장))
+- 교비 일반 지출(과정별 학생지도비, 과정별 행사비): 접두어 없이 연도-학기 형식으로 작성
 
 2. 유형별 세부 템플릿:
 [Type F: 사업비 입금처리 (수입 / 국고 보조금·용역비 수령)]
@@ -146,8 +149,37 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 붙임  1. 관련서류 1부
       2. (국고)예산 내역서 1부.  끝.
 
+[Type H: 과정별 학생지도비 지출]
+- 제목: {연도}-{학기}학기 인문미래교육원 과정별 학생지도비 지출({회차}회차)
+- 금액: 숫자만 콤마 포함 (예: 1,014,240)
+- 본문:
+{연도}학년도 {학기}학기 인문미래교육원 과정별 학생지도비({회차}회차)를 아래와 같이 지출하고자 합니다.
+
+1. 지출금액: 금 {총액}원
+  가. {과정명1} : {금액1}원
+  나. {과정명2} : {금액2}원
+  다. {과정명3} : {금액3}원
+  라. {과정명4} : {금액4}원
+2. 지출기간: {YYYY. MM. DD. (요일)} ~ {YYYY. MM. DD. (요일)}
+3. 지출내역: {대표 건명} 등 {총 건수}건 (붙임 참고)
+
+1. 학생지도비 지출명세서({회차}회차) 1부.
+2. 지출 증빙 서류 각 1부.  끝.
+
+[Type I: 과정별 행사비 지출]
+- 제목: {연도}-{학기}학기 인문미래교육원 행사비 지출({회차}회차)
+- 금액: 숫자만 콤마 포함 (예: 206,000)
+- 본문:
+{연도}학년도 {학기}학기 인문미래교육원 과정별 행사비({회차}회차)를 아래와 같이 지출하고자 합니다.
+
+1. 지출금액: 금 {총액}원
+2. 지출기간: {YYYY. MM. DD. (요일)} ~ {MM. DD. (요일)}
+3. 지출내역: {대표 건명} 등 {총 건수}건 (붙임 참고)
+
+1. 지출 증빙 서류 각 1부.  끝.
+
 [붙임 서류 공통 규칙 (Type A, B, C, D, E)]
-- Type F(사업비 입금처리)와 Type G(협조문)를 제외한 나머지 모든 지출 품의서(Type A~E)의 본문 마지막에는 반드시 한 줄 띄운 뒤 아래 붙임 문구를 정확히 포함할 것:
+- Type F, G, H, I를 제외한 나머지 모든 지출 품의서(Type A~E)의 본문 마지막에는 반드시 한 줄 띄운 뒤 아래 붙임 문구를 정확히 포함할 것:
 
 붙임  1. 관련문서 1부
       2. 지출증빙서류 각 1부.  끝.
@@ -383,7 +415,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.3
+                  v3.4
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -438,7 +470,7 @@ export default function App() {
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
-                  표준 붙임 서류 자동 반영
+                  학생지도비 · 행사비 양식 추가
                 </span>
               </div>
               <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
@@ -575,7 +607,7 @@ export default function App() {
                 rows={3}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="예: 1차 강사료 300,000원 및 보조인건비 100,000원 지급"
+                placeholder="예: 1차 강사료 300,000원 지급 / 학생지도비 2회차 과정별 정리"
                 className="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2.5 text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:border-[#0071E3] focus:outline-none transition"
               />
             </div>
@@ -785,23 +817,29 @@ export default function App() {
               <FileText className="w-3.5 h-3.5 text-[#0071E3]" />
               유형별 자동 반영 붙임 서류 기준
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">일반 지출 (Type A~E)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">일반 지출 (A~E)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
                   1. 관련문서 1부<br />2. 지출증빙서류 각 1부. 끝.
                 </div>
               </div>
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">사업비 입금 (Type F)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">사업비 입금 (F)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
                   1. 관련서류 1부<br />2. 입금증 사본 1부. 끝.
                 </div>
               </div>
               <div className="bg-[#F5F5F7] rounded-2xl p-3">
-                <div className="font-semibold text-[#1D1D1F] mb-1">임차비 협조문 (Type G)</div>
+                <div className="font-semibold text-[#1D1D1F] mb-1">학생지도비 (H)</div>
                 <div className="text-[#6E6E73] leading-relaxed">
-                  1. 관련서류 1부<br />2. (국고)예산 내역서 1부. 끝.
+                  1. 지출명세서 1부.<br />2. 증빙 서류 각 1부. 끝.
+                </div>
+              </div>
+              <div className="bg-[#F5F5F7] rounded-2xl p-3">
+                <div className="font-semibold text-[#1D1D1F] mb-1">행사비 (I)</div>
+                <div className="text-[#6E6E73] leading-relaxed">
+                  1. 지출 증빙 서류<br />각 1부. 끝.
                 </div>
               </div>
             </div>
