@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import JSZip from 'jszip';
 import {
   Upload,
   Sparkles,
@@ -55,7 +56,7 @@ const DOC_TYPES = [
 ];
 
 const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 포털 지출결의서/품의서/입금처리 및 전자결재 협조문을 작성하는 전문 행정 비서 '결의서 깎는 노인'입니다.
-사용자가 첨부한 견적서, 예산 내역서, 입금증(계좌거래내역조회서), 내부결재 공문(PDF/이미지)과 추가 메모를 철저히 분석하여 기관 표준 양식에 100% 일치하는 결과를 JSON으로 반환하세요.
+사용자가 첨부한 견적서, 예산 내역서, 입금증(계좌거래내역조회서), 내부결재 공문(PDF/이미지/HWPX 텍스트)과 추가 메모를 철저히 분석하여 기관 표준 양식에 100% 일치하는 결과를 JSON으로 반환하세요.
 
 [핵심 작성 규칙]
 1. 문서 유형별 접두어 및 양식 구분:
@@ -366,6 +367,43 @@ const SAMPLE_RESULT = {
   warnings: []
 };
 
+// .hwpx 파일에서 순수 텍스트 추출
+async function extractTextFromHwpx(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const sectionFiles = Object.keys(zip.files)
+    .filter((name) => /^Contents\/section\d+\.xml$/i.test(name))
+    .sort();
+
+  if (sectionFiles.length === 0) {
+    throw new Error('HWPX 내부 본문(section XML)을 찾을 수 없습니다.');
+  }
+
+  const parser = new DOMParser();
+  const extractedSections = [];
+
+  for (const secName of sectionFiles) {
+    const xmlStr = await zip.files[secName].async('text');
+    const doc = parser.parseFromString(xmlStr, 'application/xml');
+    const tNodes = doc.getElementsByTagName('*');
+    const texts = [];
+    for (let i = 0; i < tNodes.length; i++) {
+      const node = tNodes[i];
+      if (node.localName === 't' && node.textContent) {
+        texts.push(node.textContent);
+      } else if (node.localName === 'p') {
+        if (texts.length > 0 && texts[texts.length - 1] !== '\n') {
+          texts.push('\n');
+        }
+      }
+    }
+    const joined = texts.join(' ').replace(/[ \t]*\n[ \t]*/g, '\n').trim();
+    if (joined) extractedSections.push(joined);
+  }
+
+  return extractedSections.join('\n\n');
+}
+
 export default function App() {
   const [settings, setSettings] = useState(() => {
     try {
@@ -411,11 +449,16 @@ export default function App() {
   };
 
   const addFiles = (newFiles) => {
-    const valid = newFiles.filter(
-      (f) => f.type === 'application/pdf' || f.type.startsWith('image/')
-    );
+    const valid = newFiles.filter((f) => {
+      const lower = (f.name || '').toLowerCase();
+      return (
+        f.type === 'application/pdf' ||
+        f.type.startsWith('image/') ||
+        lower.endsWith('.hwpx')
+      );
+    });
     if (valid.length < newFiles.length) {
-      setError('PDF 또는 이미지(JPG, PNG) 파일만 첨부할 수 있습니다.');
+      setError('PDF, 이미지(JPG, PNG), 한글(.hwpx) 파일만 첨부할 수 있습니다. (구버전 .hwp는 한글에서 PDF 또는 .hwpx로 저장해 올려주세요.)');
     } else {
       setError('');
     }
@@ -543,13 +586,21 @@ export default function App() {
     try {
       const parts = [];
       for (const f of files) {
-        const encoded = await fileToBase64(f);
-        parts.push({
-          inlineData: {
-            mimeType: encoded.mimeType,
-            data: encoded.data,
-          },
-        });
+        const lower = (f.name || '').toLowerCase();
+        if (lower.endsWith('.hwpx')) {
+          const hwpxText = await extractTextFromHwpx(f);
+          parts.push({
+            text: `[첨부 한글파일(.hwpx): ${f.name}]\n${hwpxText}\n[첨부 한글파일 끝]`
+          });
+        } else {
+          const encoded = await fileToBase64(f);
+          parts.push({
+            inlineData: {
+              mimeType: encoded.mimeType,
+              data: encoded.data,
+            },
+          });
+        }
       }
 
       const selectedTypeObj = DOC_TYPES.find((t) => t.id === docType);
@@ -653,7 +704,7 @@ ${refineText.trim()}
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.11
+                  v3.12
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -708,7 +759,7 @@ ${refineText.trim()}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
-                  실시간 채팅 수정 지원
+                  PDF · 이미지 · HWPX 지원
                 </span>
               </div>
               <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
@@ -758,7 +809,7 @@ ${refineText.trim()}
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept="application/pdf,image/*"
+                accept="application/pdf,image/*,.hwpx"
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -777,7 +828,7 @@ ${refineText.trim()}
                   : '파일을 끌어다 놓거나 클릭해 선택하세요'}
               </p>
               <p className="text-[11px] text-[#86868B] mt-1">
-                예산서 · 견적서 · 입금증 · 공문 (PDF, JPG, PNG)
+                예산서 · 견적서 · 입금증 · 공문 (PDF, JPG, PNG, HWPX)
               </p>
             </div>
 
@@ -1273,7 +1324,7 @@ ${refineText.trim()}
             </div>
             <ol className="space-y-2.5 text-xs text-[#6E6E73] list-decimal list-inside leading-relaxed">
               <li>우측 상단 <strong>설정</strong>에서 Gemini API 키를 최초 1회 등록합니다.</li>
-              <li>견적서, 입금증, 공문 등을 첨부하고 생성하면 <strong>증빙서류와 추가 메모가 자동 초기화</strong>되며 결과만 깔끔하게 남습니다.</li>
+              <li><strong>PDF, 이미지, 한글(.hwpx)</strong> 파일을 첨부하고 생성하면 증빙서류와 추가 메모가 자동 초기화되며 결과만 깔끔하게 남습니다.</li>
               <li><strong>실시간 수정 요청:</strong> 결과 화면 아래 입력창에 말로 수정 사항을 적고 엔터를 누르면 기존 양식을 유지한 채 즉시 다시 작성합니다.</li>
               <li><strong>자동 모델 전환:</strong> <code>2.5-flash</code> → <code>3-flash-preview</code> → <code>2.5-flash-lite</code> 순으로 자동 전환됩니다.</li>
             </ol>
