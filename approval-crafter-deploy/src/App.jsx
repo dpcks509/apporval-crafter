@@ -31,8 +31,8 @@ const DEFAULT_SETTINGS = {
 
 const MODEL_FALLBACK_LIST = [
   'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
   'gemini-3-flash-preview',
+  'gemini-2.5-flash-lite',
 ];
 
 const DOC_TYPES = [
@@ -502,6 +502,7 @@ export default function App() {
 [필수 준수 사항]
 1. 관련 공문 파일이 첨부되지 않았더라도 Type A~F 품의서 본문 맨 위의 "1. 관련: ..." 줄은 절대 생략하지 말고, 반드시 "1. 관련: ${settings.docPrefix}0000(2026.00.00.) \\"관련 공문명\\""으로 표시하고 기존 본문은 "2. "로 시작할 것.
 2. 사용자가 추가 메모에 제목 명칭 변경(예: 행사실비보상금 → 기타운영비(다과비))이나 특정 금액(예: 561,930원)을 직접 지정한 경우, 기본 템플릿이나 첨부서류 금액보다 **추가 메모의 지시를 무조건 최우선**으로 반영할 것.
+3. 추가 메모에 적힌 금액의 **각 자릿수를 절대 바꾸거나 임의로 재조합하지 말고(예: 930 → 390 전치 금지), 적힌 숫자 그대로 한 글자씩 정확하게 복사**하여 amount 필드, 본문, 확인 필요 항목, 증빙 대조 요약에 모두 동일하게 반영할 것.
 
 위 첨부 문서들과 설정값을 바탕으로 포털 입력용 품의서(또는 협조문)를 정확하게 작성해 주세요.
 `;
@@ -599,7 +600,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.9
+                  v3.10
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -650,7 +651,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <ShieldCheck className="w-3 h-3" />
-                  자동 모델 전환 (일 60회)
+                  gemini-2.5-flash 우선 적용
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
@@ -1171,7 +1172,7 @@ export default function App() {
             <ol className="space-y-2.5 text-xs text-[#6E6E73] list-decimal list-inside leading-relaxed">
               <li>우측 상단 <strong>설정</strong>에서 Gemini API 키를 최초 1회 등록합니다.</li>
               <li>견적서, 입금증, 공문 등을 한꺼번에 첨부하면 자동으로 분석해 양식에 맞춥니다.</li>
-              <li><strong>자동 모델 전환:</strong> 한 모델의 할당량이 차면 자동으로 예비 모델(<code>2.5-flash-lite</code> → <code>3-flash-preview</code>)로 전환됩니다.</li>
+              <li><strong>자동 모델 전환:</strong> <code>2.5-flash</code>를 최우선으로 사용하며, 할당량이 차면 자동으로 예비 모델(<code>3-flash-preview</code> → <code>2.5-flash-lite</code>)로 전환됩니다.</li>
               <li><strong>실험실습비</strong>는 물품 구매 증빙 시 검수내역서를, <strong>특별과정 운영경비</strong>는 총 수입의 70% 기준 및 분할/일괄 정산 양식을 자동 반영합니다.</li>
             </ol>
             <div className="text-right pt-2">
