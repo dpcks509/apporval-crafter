@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
 const MODEL_FALLBACK_LIST = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
-  'gemini-3-flash',
+  'gemini-3-flash-preview',
 ];
 
 const DOC_TYPES = [
