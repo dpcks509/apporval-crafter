@@ -17,7 +17,8 @@ import {
   HelpCircle,
   X,
   FileText,
-  ShieldCheck
+  ShieldCheck,
+  Send
 } from 'lucide-react';
 
 const DEFAULT_SETTINGS = {
@@ -314,10 +315,29 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
 [관련 공문 누락 시 공통 규칙 (Type A~F)]
 - 관련 공문이 첨부되지 않았을 경우에도 1. 관련: 줄을 절대 생략하지 말고, 1. 관련: {문서번호접두사}0000(2026.00.00.) "관련 공문명"으로 표시할 것.
 
+[오타 금지 규칙]
+- detectedType, warnings, summary 작성 시 항목명을 정확히 표기할 것 (예: '행사실비보상금'을 '행하실비보상금' 등으로 오기 금지).
+
 3. 들여쓰기 규칙:
 - 가.~바. 줄 앞에는 반드시 공백 2칸("  가. ")을 넣으세요.
 - (1), 1) 등 하위 줄 앞에는 반드시 공백 4칸("    1) ")을 넣으세요.
 - JSON 형식으로만 응답하세요.`;
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    detectedType: { type: 'STRING' },
+    isCooperationMemo: { type: 'BOOLEAN' },
+    recipient: { type: 'STRING' },
+    title: { type: 'STRING' },
+    amount: { type: 'STRING' },
+    amountLabel: { type: 'STRING' },
+    body: { type: 'STRING' },
+    summary: { type: 'ARRAY', items: { type: 'STRING' } },
+    warnings: { type: 'ARRAY', items: { type: 'STRING' } }
+  },
+  required: ['detectedType', 'isCooperationMemo', 'title', 'amount', 'amountLabel', 'body', 'summary', 'warnings']
+};
 
 const SAMPLE_RESULT = {
   detectedType: '사업비 입금처리 (수입)',
@@ -367,6 +387,8 @@ export default function App() {
   const [docType, setDocType] = useState('auto');
   const [isAdvance, setIsAdvance] = useState(false);
   const [memo, setMemo] = useState('');
+  const [refineText, setRefineText] = useState('');
+  const [refining, setRefining] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingModel, setLoadingModel] = useState('');
   const [error, setError] = useState('');
@@ -458,6 +480,51 @@ export default function App() {
     }
   };
 
+  const callGeminiWithFallback = async (parts) => {
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: SYSTEM_INSTRUCTION }],
+      },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: RESPONSE_SCHEMA
+      }
+    });
+
+    let lastError = null;
+    for (const modelName of MODEL_FALLBACK_LIST) {
+      setLoadingModel(modelName);
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${settings.apiKey.trim()}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+        }
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error('응답 데이터를 해석할 수 없습니다.');
+        return { parsedResult: JSON.parse(rawText), usedModel: modelName };
+      }
+
+      const errData = await response.json().catch(() => ({}));
+      const errMsg = errData?.error?.message || `상태 코드: ${response.status}`;
+      lastError = new Error(`[${modelName}] ${errMsg}`);
+
+      if (response.status === 429 || response.status === 503 || response.status === 404) {
+        continue;
+      } else {
+        throw lastError;
+      }
+    }
+
+    throw lastError || new Error('모든 모델의 일일 할당량이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
+  };
+
   const generateApproval = async () => {
     if (!settings.apiKey.trim()) {
       setError('먼저 우측 상단 [설정]에서 Gemini API 키를 입력해 주세요.');
@@ -501,84 +568,70 @@ export default function App() {
 
 [필수 준수 사항]
 1. 관련 공문 파일이 첨부되지 않았더라도 Type A~F 품의서 본문 맨 위의 "1. 관련: ..." 줄은 절대 생략하지 말고, 반드시 "1. 관련: ${settings.docPrefix}0000(2026.00.00.) \\"관련 공문명\\""으로 표시하고 기존 본문은 "2. "로 시작할 것.
-2. 사용자가 추가 메모에 제목 명칭 변경(예: 행사실비보상금 → 기타운영비(다과비))이나 특정 금액(예: 561,930원)을 직접 지정한 경우, 기본 템플릿이나 첨부서류 금액보다 **추가 메모의 지시를 무조건 최우선**으로 반영할 것.
+2. 사용자가 추가 메모에 제목 명칭 변경(예: 행사실비보상금 → 기타운영비(다과비))이나 특정 금액을 직접 지정한 경우, 기본 템플릿이나 첨부서류 금액보다 **추가 메모의 지시를 무조건 최우선**으로 반영할 것.
 3. 추가 메모에 적힌 금액의 **각 자릿수를 절대 바꾸거나 임의로 재조합하지 말고(예: 930 → 390 전치 금지), 적힌 숫자 그대로 한 글자씩 정확하게 복사**하여 amount 필드, 본문, 확인 필요 항목, 증빙 대조 요약에 모두 동일하게 반영할 것.
+4. detectedType, warnings, summary에 오타(예: 행사실비보상금을 행하실비보상금으로 오기)를 내지 말 것.
 
 위 첨부 문서들과 설정값을 바탕으로 포털 입력용 품의서(또는 협조문)를 정확하게 작성해 주세요.
 `;
       parts.push({ text: userPrompt });
 
-      const requestBody = JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTION }],
-        },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              detectedType: { type: 'STRING' },
-              isCooperationMemo: { type: 'BOOLEAN' },
-              recipient: { type: 'STRING' },
-              title: { type: 'STRING' },
-              amount: { type: 'STRING' },
-              amountLabel: { type: 'STRING' },
-              body: { type: 'STRING' },
-              summary: { type: 'ARRAY', items: { type: 'STRING' } },
-              warnings: { type: 'ARRAY', items: { type: 'STRING' } }
-            },
-            required: ['detectedType', 'isCooperationMemo', 'title', 'amount', 'amountLabel', 'body', 'summary', 'warnings']
-          }
-        }
-      });
-
-      let lastError = null;
-      let parsedResult = null;
-      let usedModel = '';
-
-      for (const modelName of MODEL_FALLBACK_LIST) {
-        setLoadingModel(modelName);
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${settings.apiKey.trim()}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: requestBody,
-          }
-        );
-
-        if (response.ok) {
-          const data = await response.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!rawText) throw new Error('응답 데이터를 해석할 수 없습니다.');
-          parsedResult = JSON.parse(rawText);
-          usedModel = modelName;
-          break;
-        }
-
-        const errData = await response.json().catch(() => ({}));
-        const errMsg = errData?.error?.message || `상태 코드: ${response.status}`;
-        lastError = new Error(`[${modelName}] ${errMsg}`);
-
-        // 429(할당량 초과) 또는 503/404일 경우 다음 모델로 자동 전환
-        if (response.status === 429 || response.status === 503 || response.status === 404) {
-          continue;
-        } else {
-          throw lastError;
-        }
-      }
-
-      if (!parsedResult) {
-        throw lastError || new Error('모든 모델의 일일 할당량이 초과되었습니다. 잠시 후 또는 오후 5시 이후 다시 시도해 주세요.');
-      }
-
+      const { parsedResult, usedModel } = await callGeminiWithFallback(parts);
       setResult({ ...parsedResult, usedModel });
-      setMemo(''); // 추가 메모 칸 자동 초기화
+      setMemo('');
+      setFiles([]);
+      setRefineText('');
     } catch (err) {
       setError(`작성 중 오류가 발생했습니다: ${err.message}`);
     } finally {
       setLoading(false);
+      setLoadingModel('');
+    }
+  };
+
+  const refineApproval = async () => {
+    if (!result || !refineText.trim()) return;
+    if (!settings.apiKey.trim()) {
+      setError('먼저 우측 상단 [설정]에서 Gemini API 키를 입력해 주세요.');
+      setShowSettings(true);
+      return;
+    }
+
+    setRefining(true);
+    setError('');
+    setLoadingModel(MODEL_FALLBACK_LIST[0]);
+
+    try {
+      const refinePrompt = `
+[현재 작성된 품의서 JSON]
+${JSON.stringify({
+  detectedType: result.detectedType,
+  isCooperationMemo: result.isCooperationMemo,
+  recipient: result.recipient || '',
+  title: result.title,
+  amount: result.amount,
+  amountLabel: result.amountLabel,
+  body: result.body,
+  summary: result.summary,
+  warnings: result.warnings
+}, null, 2)}
+
+[사용자의 실시간 수정 요청 (★최우선 반영)]
+${refineText.trim()}
+
+[수정 규칙]
+1. 사용자의 수정 요청사항만 정확히 반영하고, 수정 요청이 없는 기존 항목과 양식(들여쓰기, 붙임 등)은 그대로 유지할 것.
+2. 사용자가 숫자를 지정하면 자릿수를 절대 바꾸지 말고 적힌 그대로 amount, 본문, summary, warnings에 동일하게 반영할 것.
+3. 항목명 오타(예: 행사실비보상금을 행하실비보상금으로 오기)가 있다면 즉시 올바르게 고칠 것.
+4. 수정이 반영된 전체 결과를 동일한 JSON 스키마로 반환할 것.
+`;
+      const { parsedResult, usedModel } = await callGeminiWithFallback([{ text: refinePrompt }]);
+      setResult({ ...parsedResult, usedModel });
+      setRefineText('');
+    } catch (err) {
+      setError(`수정 중 오류가 발생했습니다: ${err.message}`);
+    } finally {
+      setRefining(false);
       setLoadingModel('');
     }
   };
@@ -600,7 +653,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.10
+                  v3.11
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -655,7 +708,7 @@ export default function App() {
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md">
                   <FileText className="w-3 h-3" />
-                  특별과정 · 회의비 · 실험실습비 전체 반영
+                  실시간 채팅 수정 지원
                 </span>
               </div>
               <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
@@ -806,8 +859,7 @@ export default function App() {
                 rows={3}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="예: 제목을 기타운영비(다과비)로 작성하고, 금액은 561,930원만 반영해 줘"
-                className="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2.5 text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:border-[#0071E3] focus:outline-none transition"
+                className="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2.5 text-[13px] text-[#1D1D1F] focus:bg-white focus:border-[#0071E3] focus:outline-none transition"
               />
             </div>
 
@@ -820,7 +872,7 @@ export default function App() {
 
             <button
               onClick={generateApproval}
-              disabled={loading}
+              disabled={loading || refining}
               className="w-full py-3 px-4 rounded-full bg-[#0071E3] hover:bg-[#0077ED] disabled:opacity-40 text-white font-medium text-[14px] shadow-sm flex items-center justify-center gap-2 transition cursor-pointer"
             >
               {loading ? (
@@ -928,9 +980,12 @@ export default function App() {
                       {copiedField === 'recipient' ? '복사됨' : '복사'}
                     </button>
                   </div>
-                  <pre className="bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[13px] font-mono text-[#1D1D1F] whitespace-pre-wrap">
-                    {result.recipient}
-                  </pre>
+                  <input
+                    type="text"
+                    value={result.recipient}
+                    onChange={(e) => setResult({ ...result, recipient: e.target.value })}
+                    className="w-full bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[13px] font-mono text-[#1D1D1F] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/20 focus:outline-none transition"
+                  />
                 </div>
               )}
 
@@ -945,9 +1000,12 @@ export default function App() {
                     {copiedField === 'title' ? '복사됨' : '제목 복사'}
                   </button>
                 </div>
-                <pre className="bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[13px] font-mono text-[#1D1D1F] whitespace-pre-wrap">
-                  {result.title}
-                </pre>
+                <input
+                  type="text"
+                  value={result.title}
+                  onChange={(e) => setResult({ ...result, title: e.target.value })}
+                  className="w-full bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[13px] font-mono text-[#1D1D1F] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/20 focus:outline-none transition"
+                />
               </div>
 
               {!result.isCooperationMemo && (
@@ -964,9 +1022,12 @@ export default function App() {
                       {copiedField === 'amount' ? '복사됨' : '금액 복사'}
                     </button>
                   </div>
-                  <pre className="bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[14px] font-mono font-semibold text-[#0071E3] whitespace-pre-wrap">
-                    {result.amount}
-                  </pre>
+                  <input
+                    type="text"
+                    value={result.amount}
+                    onChange={(e) => setResult({ ...result, amount: e.target.value })}
+                    className="w-full bg-[#F5F5F7] rounded-2xl px-4 py-3 text-[14px] font-mono font-semibold text-[#0071E3] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/20 focus:outline-none transition"
+                  />
                 </div>
               )}
 
@@ -987,6 +1048,47 @@ export default function App() {
                   rows={12}
                   className="w-full bg-[#F5F5F7] rounded-2xl p-4 text-[13px] font-mono text-[#1D1D1F] leading-relaxed focus:bg-white focus:ring-2 focus:ring-[#0071E3]/20 focus:outline-none transition"
                 />
+              </div>
+
+              {/* Chat-like Real-time Refine Box */}
+              <div className="bg-white rounded-3xl border border-[#0071E3]/20 p-4 shadow-[0_2px_12px_rgba(0,113,227,0.06)]">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-[#0071E3] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    실시간 수정 요청 (채팅으로 다시 뽑기)
+                  </span>
+                  {refining && loadingModel && (
+                    <span className="text-[11px] text-[#86868B]">{loadingModel} 수정 중...</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={refineText}
+                    onChange={(e) => setRefineText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !refining) {
+                        e.preventDefault();
+                        refineApproval();
+                      }
+                    }}
+                    placeholder="예: 1. 관련 항목 넣어줘 / 금액 561,930원으로 고쳐줘 / 오타 수정해줘"
+                    disabled={refining}
+                    className="flex-1 bg-[#F5F5F7] rounded-full px-4 py-2.5 text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/20 focus:outline-none transition disabled:opacity-60"
+                  />
+                  <button
+                    onClick={refineApproval}
+                    disabled={refining || !refineText.trim()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#0071E3] hover:bg-[#0077ED] disabled:opacity-40 text-white text-xs font-medium transition shrink-0 cursor-pointer"
+                  >
+                    {refining ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    {refining ? '수정 중' : '수정 반영'}
+                  </button>
+                </div>
               </div>
 
               {result.warnings && result.warnings.length > 0 && (
@@ -1171,9 +1273,9 @@ export default function App() {
             </div>
             <ol className="space-y-2.5 text-xs text-[#6E6E73] list-decimal list-inside leading-relaxed">
               <li>우측 상단 <strong>설정</strong>에서 Gemini API 키를 최초 1회 등록합니다.</li>
-              <li>견적서, 입금증, 공문 등을 한꺼번에 첨부하면 자동으로 분석해 양식에 맞춥니다.</li>
-              <li><strong>자동 모델 전환:</strong> <code>2.5-flash</code>를 최우선으로 사용하며, 할당량이 차면 자동으로 예비 모델(<code>3-flash-preview</code> → <code>2.5-flash-lite</code>)로 전환됩니다.</li>
-              <li><strong>실험실습비</strong>는 물품 구매 증빙 시 검수내역서를, <strong>특별과정 운영경비</strong>는 총 수입의 70% 기준 및 분할/일괄 정산 양식을 자동 반영합니다.</li>
+              <li>견적서, 입금증, 공문 등을 첨부하고 생성하면 <strong>증빙서류와 추가 메모가 자동 초기화</strong>되며 결과만 깔끔하게 남습니다.</li>
+              <li><strong>실시간 수정 요청:</strong> 결과 화면 아래 입력창에 말로 수정 사항을 적고 엔터를 누르면 기존 양식을 유지한 채 즉시 다시 작성합니다.</li>
+              <li><strong>자동 모델 전환:</strong> <code>2.5-flash</code> → <code>3-flash-preview</code> → <code>2.5-flash-lite</code> 순으로 자동 전환됩니다.</li>
             </ol>
             <div className="text-right pt-2">
               <button
