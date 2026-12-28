@@ -312,7 +312,7 @@ const SYSTEM_INSTRUCTION = `당신은 대학(인문미래교육원 등) 행정 �
       2. 지출증빙서류 각 1부.  끝.
 
 [관련 공문 누락 시 공통 규칙 (Type A~F)]
-- 관련 공문이 첨부되지 않았을 경우 1. 관련: {문서번호접두사}0000(2026.00.00.) "관련 공문명"으로 표시할 것.
+- 관련 공문이 첨부되지 않았을 경우에도 1. 관련: 줄을 절대 생략하지 말고, 1. 관련: {문서번호접두사}0000(2026.00.00.) "관련 공문명"으로 표시할 것.
 
 3. 들여쓰기 규칙:
 - 가.~바. 줄 앞에는 반드시 공백 2칸("  가. ")을 넣으세요.
@@ -372,6 +372,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [copiedField, setCopiedField] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -399,8 +400,28 @@ export default function App() {
     setFiles((prev) => [...prev, ...valid]);
   };
 
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
   const handleDrop = (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
     addFiles(Array.from(e.dataTransfer.files || []));
   };
 
@@ -476,7 +497,11 @@ export default function App() {
 [사용자 요청 옵션]
 - 선택된 문서 유형: ${selectedTypeObj ? selectedTypeObj.label : '자동 판별'} (${docType})
 - 선지출 여부: ${isAdvance ? '예 ((국고-선지출) 양식 적용 - 출금계좌/지출계좌/통장번호 항목을 본문에 절대 작성하지 말고 완전히 생략할 것)' : '아니오 (일반 [국고] 양식 적용)'}
-- 추가 요청사항 / 집행 내역 메모: ${memo.trim() || '없음 (첨부된 문서를 기준으로 전체 작성)'}
+- 추가 요청사항 / 집행 내역 메모 (★최우선 반영): ${memo.trim() || '없음 (첨부된 문서를 기준으로 전체 작성)'}
+
+[필수 준수 사항]
+1. 관련 공문 파일이 첨부되지 않았더라도 Type A~F 품의서 본문 맨 위의 "1. 관련: ..." 줄은 절대 생략하지 말고, 반드시 "1. 관련: ${settings.docPrefix}0000(2026.00.00.) \\"관련 공문명\\""으로 표시하고 기존 본문은 "2. "로 시작할 것.
+2. 사용자가 추가 메모에 제목 명칭 변경(예: 행사실비보상금 → 기타운영비(다과비))이나 특정 금액(예: 561,930원)을 직접 지정한 경우, 기본 템플릿이나 첨부서류 금액보다 **추가 메모의 지시를 무조건 최우선**으로 반영할 것.
 
 위 첨부 문서들과 설정값을 바탕으로 포털 입력용 품의서(또는 협조문)를 정확하게 작성해 주세요.
 `;
@@ -574,7 +599,7 @@ export default function App() {
                   결의서 깎는 노인
                 </h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/[0.05] text-[#6E6E73]">
-                  v3.8
+                  v3.9
                 </span>
               </div>
               <p className="text-[11px] text-[#86868B]">
@@ -664,10 +689,16 @@ export default function App() {
             </div>
 
             <div
-              onDragOver={(e) => e.preventDefault()}
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className="border border-dashed border-black/15 hover:border-[#0071E3] hover:bg-[#0071E3]/[0.03] rounded-2xl p-6 text-center cursor-pointer transition group"
+              className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition group ${
+                isDragging
+                  ? 'border-[#0071E3] bg-[#0071E3]/[0.08] scale-[1.01] shadow-sm'
+                  : 'border-black/15 hover:border-[#0071E3] hover:bg-[#0071E3]/[0.03]'
+              }`}
             >
               <input
                 ref={fileInputRef}
@@ -677,11 +708,19 @@ export default function App() {
                 onChange={handleFileChange}
                 className="hidden"
               />
-              <div className="w-10 h-10 rounded-full bg-[#F5F5F7] text-[#0071E3] flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-3 transition ${
+                  isDragging
+                    ? 'bg-[#0071E3] text-white scale-110'
+                    : 'bg-[#F5F5F7] text-[#0071E3] group-hover:scale-105'
+                }`}
+              >
                 <Upload className="w-4 h-4" />
               </div>
               <p className="text-[13px] font-medium text-[#1D1D1F]">
-                파일을 끌어다 놓거나 클릭해 선택하세요
+                {isDragging
+                  ? '여기에 파일을 놓으면 바로 첨부됩니다!'
+                  : '파일을 끌어다 놓거나 클릭해 선택하세요'}
               </p>
               <p className="text-[11px] text-[#86868B] mt-1">
                 예산서 · 견적서 · 입금증 · 공문 (PDF, JPG, PNG)
@@ -766,7 +805,7 @@ export default function App() {
                 rows={3}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
-                placeholder="예: 특별과정 2차 분할 정산 / 실험실습비 8회차 기자재 구매 포함"
+                placeholder="예: 제목을 기타운영비(다과비)로 작성하고, 금액은 561,930원만 반영해 줘"
                 className="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3.5 py-2.5 text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] focus:bg-white focus:border-[#0071E3] focus:outline-none transition"
               />
             </div>
